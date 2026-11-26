@@ -58,7 +58,7 @@ evaluator = MulticlassClassificationEvaluator(
 
 # train random forest model (algorithm 2)
 print("\nTraining Random Forest model...")
-rf = RandomForestClassifier(labelCol="label", featuresCol="features", numTrees=20, maxDepth=5)
+rf = RandomForestClassifier(labelCol="label", featuresCol="features", numTrees=20, maxDepth=10)
 
 start_time_rf = time.time()
 rf_model = rf.fit(train_data)

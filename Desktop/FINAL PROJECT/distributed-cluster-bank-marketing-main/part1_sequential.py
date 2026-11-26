@@ -2,12 +2,12 @@ from pyspark.sql import SparkSession
 from pyspark.ml.feature import StringIndexer, VectorAssembler
 from pyspark.ml.classification import DecisionTreeClassifier, RandomForestClassifier
 from pyspark.ml.evaluation import MulticlassClassificationEvaluator
+from pyspark.ml.tuning import ParamGridBuilder, CrossValidator
 import time
 
 # initialize spark session
 spark = SparkSession.builder \
     .appName("Part1_Sequential_Execution") \
-    .master("spark://spark-master:7077") \
     .getOrCreate()
 
 print("Spark session started.")
@@ -19,6 +19,7 @@ df_worker1 = spark.read.csv('/opt/spark/data/bank_worker1.csv', header=True, inf
 df_worker2 = spark.read.csv('/opt/spark/data/bank_worker2.csv', header=True, inferSchema=True, sep=";")
 
 df = df_master.union(df_worker1).union(df_worker2)
+
 print("Total rows:", df.count())
 
 # convert categorical columns to numeric using string indexer
@@ -57,11 +58,16 @@ evaluator = MulticlassClassificationEvaluator(
 )
 
 # train decision tree model (algorithm 1)
-print("\nTraining Decision Tree model...")
-dt = DecisionTreeClassifier(labelCol="label", featuresCol="features", maxDepth=5)
 
+dt = DecisionTreeClassifier(labelCol="label", featuresCol="features", maxDepth=5)
+gridparam_dt=ParamGridBuilder().addGrid(dt.maxDepth,[5,10,15]).build()
+cv_dt=CrossValidator(estimator=dt,estimatorParamMaps=gridparam_dt,evaluator=evaluator,numFolds=3)
+
+print("\nTraining Decision Tree model...")
 start_time_dt = time.time()
-dt_model = dt.fit(train_data)
+dt_model = cv_dt.fit(train_data).bestModel
+print("\nCrossvalidator Decision Tree best model depth:", dt_model.getMaxDepth())
+
 training_time_dt = time.time() - start_time_dt
 
 print("Decision Tree Training Time (seconds):", training_time_dt)
@@ -71,11 +77,16 @@ accuracy_dt = evaluator.evaluate(predictions_dt)
 print("Decision Tree Accuracy:", accuracy_dt * 100)
 
 # train random forest model (algorithm 2)
-print("\nTraining Random Forest model...")
-rf = RandomForestClassifier(labelCol="label", featuresCol="features", numTrees=20, maxDepth=5)
 
+rf = RandomForestClassifier(labelCol="label", featuresCol="features")
+gridparam_rf=ParamGridBuilder().addGrid(rf.maxDepth, [5,10,15]).addGrid(rf.numTrees, [10,20]).build()
+cv_rf=CrossValidator(estimator=rf,estimatorParamMaps=gridparam_rf,evaluator=evaluator,numFolds=3)
+print("\nTraining Random Forest model...")
 start_time_rf = time.time()
-rf_model = rf.fit(train_data)
+rf_model = cv_rf.fit(train_data).bestModel
+print("\nCrossvalidator Random Forest best model depth:", rf_model.getMaxDepth())
+print("\nCrossvalidator Random Forest best model nbr trees:", rf_model.getNumTrees)
+
 training_time_rf = time.time() - start_time_rf
 
 print("Random Forest Training Time (seconds):", training_time_rf)
