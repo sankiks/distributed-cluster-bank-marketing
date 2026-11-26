@@ -4,6 +4,19 @@ from pyspark.ml.classification import DecisionTreeClassifier, RandomForestClassi
 from pyspark.ml.evaluation import MulticlassClassificationEvaluator
 import time
 
+from urllib.request import urlopen
+
+urls = [
+    "http://worker1:8000/bank_worker1.csv",
+    "http://worker2:8000/bank_worker2.csv"
+]
+
+def read_file(url):
+    with urlopen(url) as response:
+        return response.read().decode("utf-8").splitlines()
+
+
+
 # initialize spark session
 spark = SparkSession.builder \
     .appName("Part1_Sequential_Execution") \
@@ -12,12 +25,19 @@ spark = SparkSession.builder \
 print("Spark session started.")
 spark.sparkContext.setLogLevel("ERROR")
 
-# load split datasets from mounted data path inside the container
-df_master = spark.read.csv('/opt/spark/data/bank_master.csv', header=True, inferSchema=True, sep=";")
-df_worker1 = spark.read.csv('/opt/spark/data/bank_worker1.csv', header=True, inferSchema=True, sep=";")
-df_worker2 = spark.read.csv('/opt/spark/data/bank_worker2.csv', header=True, inferSchema=True, sep=";")
+rdds = spark.sparkContext.parallelize(urls, 2).flatMap(read_file)
+with open("/opt/spark/data/bank_master.csv", "r", encoding="utf-8") as file:
+    master_rdd = spark.sparkContext.parallelize(file.read().splitlines())
 
-df = df_master.union(df_worker1).union(df_worker2)
+# Combine both RDDs
+combined_rdd = rdds.union(master_rdd)
+# Convert RDD into a DataFrame
+df = spark.read.csv(
+    combined_rdd,
+    header=True,
+    inferSchema=True,
+    sep=";"
+)
 print("Total rows:", df.count())
 
 # convert categorical columns to numeric using string indexer

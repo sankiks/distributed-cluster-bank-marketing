@@ -20,6 +20,11 @@ services:
         bind: 
           create_host_path: false
       - type: bind
+        source: ./part2-senario1.py
+        target: /opt/spark/code/part2-senario1.py
+        bind: 
+          create_host_path: false
+      - type: bind
         source: ./part2-senario2DT.py
         target: /opt/spark/code/part2-senario2DT.py
         bind: 
@@ -73,8 +78,10 @@ services:
     environment:
       - SPARK_NO_DAEMONIZE=1
     # Start worker and connect to master
-    command: /opt/spark/sbin/start-worker.sh spark://spark-master:7077
-
+    command: >
+      sh -c "
+      python3 -m http.server 8000 --directory /opt/spark/data &
+      exec /opt/spark/sbin/start-worker.sh spark://spark-master:7077"
   # Spark worker 2 configuration
   worker2:
     hostname: worker2
@@ -96,4 +103,7 @@ services:
     environment:
       - SPARK_NO_DAEMONIZE=1
     # Start worker and connect to master
-    command: /opt/spark/sbin/start-worker.sh spark://spark-master:7077
+    command: >
+      sh -c "
+      python3 -m http.server 8000 --directory /opt/spark/data &
+      exec /opt/spark/sbin/start-worker.sh spark://spark-master:7077"
